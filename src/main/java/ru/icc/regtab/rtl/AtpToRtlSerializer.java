@@ -10,7 +10,6 @@ import ru.icc.regtab.itm.semantics.provider.TraversalOrder;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
