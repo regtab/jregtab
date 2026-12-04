@@ -573,4 +573,142 @@ class SyntaxMatcherTest {
         assertEquals(1, result.matchedPairs().size());
         assertEquals("ABC", result.matchedPairs().getFirst().cell().text());
     }
+
+    @Test
+    void hierarchicalBacktracking_nestedSubtable() {
+        var syntax = table(new String[][]{{"A"}, {"X"}});
+        var x = new CellMatchCondition(new CellPredicate.Custom("X", c -> c.text().equals("X")));
+        var atp = TablePattern.of(
+                SubtablePattern.of(RowPattern.of(Quantifier.oneOrMore(), CellPattern.of(AtomicContentSpec.val()))),
+                SubtablePattern.of(RowPattern.of(CellPattern.of(x, Quantifier.one(), AtomicContentSpec.val()))));
+
+        MatchResult result = SyntaxMatcher.match(atp, syntax);
+        assertTrue(result.success());
+        assertEquals(2, result.matchedSubtables().size());
+        assertEquals(0, result.matchedSubtables().get(0).rowStart());
+        assertEquals(0, result.matchedSubtables().get(0).rowEnd());
+        assertEquals(1, result.matchedSubtables().get(1).rowStart());
+        assertEquals(1, result.matchedSubtables().get(1).rowEnd());
+        assertEquals(List.of("A", "X"), result.matchedPairs().stream().map(p -> p.cell().text()).toList());
+    }
+
+    @Test
+    void hierarchicalBacktracking_nestedSubrow() {
+        var syntax = table(new String[][]{{"A", "B"}});
+        var b = new CellMatchCondition(new CellPredicate.Custom("B", c -> c.text().equals("B")));
+        var atp = TablePattern.of(SubtablePattern.of(RowPattern.of(Quantifier.one(),
+                SubrowPattern.of(CellPattern.of(Quantifier.oneOrMore(), AtomicContentSpec.val())),
+                SubrowPattern.of(CellPattern.of(b, Quantifier.one(), AtomicContentSpec.val())))));
+
+        MatchResult result = SyntaxMatcher.match(atp, syntax);
+        assertTrue(result.success());
+        assertEquals(2, result.matchedSubrows().size());
+        assertEquals(0, result.matchedSubrows().get(0).colStart());
+        assertEquals(0, result.matchedSubrows().get(0).colEnd());
+        assertEquals(1, result.matchedSubrows().get(1).colStart());
+        assertEquals(1, result.matchedSubrows().get(1).colEnd());
+        assertEquals(List.of("A", "B"), result.matchedPairs().stream().map(p -> p.cell().text()).toList());
+    }
+
+    @Test
+    void hierarchicalBacktracking_genuineNonMatchStillFails() {
+        var x = new CellMatchCondition(new CellPredicate.Custom("X", c -> c.text().equals("X")));
+        var atp = TablePattern.of(
+                SubtablePattern.of(RowPattern.of(Quantifier.oneOrMore(), CellPattern.of(AtomicContentSpec.val()))),
+                SubtablePattern.of(RowPattern.of(CellPattern.of(x, Quantifier.one(), AtomicContentSpec.val()))));
+        assertFalse(SyntaxMatcher.match(atp, table(new String[][]{{"A"}, {"Y"}})).success());
+    }
+
+    @Test
+    void hierarchicalBacktracking_completeMatchesKeepGreedyOrder() {
+        var syntax = table(new String[][]{{"A", "B"}});
+        var second = new SubrowPattern(null, Quantifier.one(),
+                List.of(CellPattern.of(Quantifier.zeroOrMore(), AtomicContentSpec.val())));
+        var atp = TablePattern.of(SubtablePattern.of(RowPattern.of(Quantifier.one(),
+                SubrowPattern.of(CellPattern.of(Quantifier.oneOrMore(), AtomicContentSpec.val())),
+                second)));
+        assertEquals(Quantifier.one(),
+                atp.subtablePatterns().get(0).rowPatterns().get(0).subrowPatterns().get(1).quantifier());
+        var matches = new java.util.ArrayList<MatchResult>();
+        SyntaxMatcher.forEachMatch(atp, syntax, candidate -> {
+            matches.add(candidate);
+            return false;
+        });
+        assertEquals(2, matches.size());
+        assertTrue(matches.get(0).matchedSubrows().get(1).isEmpty(),
+                () -> "first candidate subrows=" + matches.get(0).matchedSubrows());
+        assertEquals(1, matches.get(0).matchedSubrows().get(0).colEnd());
+        assertEquals(0, matches.get(1).matchedSubrows().get(0).colEnd());
+        assertEquals(1, matches.get(1).matchedSubrows().get(1).colEnd());
+        for (MatchResult match : matches) {
+            assertEquals(List.of("A", "B"), match.matchedPairs().stream().map(p -> p.cell().text()).toList());
+        }
+    }
+
+    @Test
+    void hierarchicalBacktracking_fastPathFallbackKeepsFirstGreedyMatch() {
+        var syntax = table(new String[][]{{"X"}, {"A"}, {"X"}});
+        var x = new CellMatchCondition(new CellPredicate.Custom("X", c -> c.text().equals("X")));
+        var atp = TablePattern.of(
+                SubtablePattern.of(Quantifier.zeroOrMore(),
+                        RowPattern.of(Quantifier.oneOrMore(), CellPattern.of(AtomicContentSpec.val()))),
+                SubtablePattern.of(
+                        RowPattern.of(CellPattern.of(x, Quantifier.one(), AtomicContentSpec.val())),
+                        RowPattern.of(Quantifier.zeroOrMore(), CellPattern.of(AtomicContentSpec.val()))));
+        MatchResult result = SyntaxMatcher.match(atp, syntax);
+        assertTrue(result.success());
+        assertEquals(2, result.matchedSubtables().size());
+        assertEquals(1, result.matchedSubtables().get(0).rowEnd());
+        assertEquals(2, result.matchedSubtables().get(1).rowStart());
+    }
+
+    private static CompoundContentSpec colonPair() {
+        return CompoundContentSpec.of(
+                AtomicContentSpec.val(),
+                CompoundContentSpec.Segment.of(":", AtomicContentSpec.val()));
+    }
+
+    @Test
+    void semanticFailureRetriesNextCompleteMatch() {
+        var syntax = table(new String[][]{{"left:value", "plain"}});
+        var atp = TablePattern.of(SubtablePattern.of(RowPattern.of(Quantifier.one(),
+                SubrowPattern.of(CellPattern.of(Quantifier.oneOrMore(), colonPair())),
+                SubrowPattern.of(CellPattern.of(Quantifier.zeroOrMore(), AtomicContentSpec.val())))));
+
+        var itm = AtpMatcher.match(atp, syntax).orElseThrow();
+        assertEquals(List.of("left", "value", "plain"), itm.semantics().cellDerivedItems().stream()
+                .sorted(java.util.Comparator.comparingInt((ru.icc.regtab.itm.semantics.item.CellDerivedItem item) -> item.cell().col())
+                        .thenComparingInt(ru.icc.regtab.itm.semantics.item.CellDerivedItem::index))
+                .map(item -> item.str())
+                .toList());
+        assertEquals(2, syntax.rows().get(0).subrows().size());
+        assertEquals(0, syntax.rows().get(0).subrows().get(0).colEnd());
+        assertEquals(1, syntax.rows().get(0).subrows().get(1).colStart());
+    }
+
+    @Test
+    void rejectingAllSemanticCandidatesLeavesInputUnchanged() {
+        var syntax = table(new String[][]{{"left:value", "plain"}});
+        var atp = TablePattern.of(SubtablePattern.of(RowPattern.of(Quantifier.one(),
+                SubrowPattern.of(CellPattern.of(Quantifier.oneOrMore(), colonPair())),
+                SubrowPattern.of(CellPattern.of(Quantifier.zeroOrMore(), colonPair())))));
+        assertTrue(AtpMatcher.match(atp, syntax).isEmpty());
+        assertEquals(1, syntax.subtables().size());
+        assertEquals(1, syntax.rows().get(0).subrows().size());
+        assertEquals(0, syntax.rows().get(0).subrows().get(0).colStart());
+        assertEquals(1, syntax.rows().get(0).subrows().get(0).colEnd());
+    }
+
+    @Test
+    void compoundWithOnlySkippedComponentsKeepsCurrentClassification() {
+        var syntax = table(new String[][]{{"-"}});
+        var allSkip = CompoundContentSpec.of(
+                AtomicContentSpec.skip(),
+                CompoundContentSpec.Segment.of("-", AtomicContentSpec.skip()));
+        var atp = TablePattern.of(SubtablePattern.of(RowPattern.of(CellPattern.of(allSkip))));
+        MatchResult result = SyntaxMatcher.match(atp, syntax);
+        assertTrue(result.success());
+        assertEquals(1, result.matchedPairs().size());
+        assertTrue(AtpMatcher.match(atp, syntax).orElseThrow().semantics().cellDerivedItems().isEmpty());
+    }
 }

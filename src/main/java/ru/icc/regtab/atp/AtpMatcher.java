@@ -71,19 +71,21 @@ public final class AtpMatcher {
         Objects.requireNonNull(syntax, "syntax");
         Objects.requireNonNull(contextItems, "contextItems");
 
-        MatchResult result = SyntaxMatcher.match(atp, syntax);
-        if (!result.success()) {
-            return Optional.empty();
-        }
-
-        try {
-            applyMatchedStructure(syntax, result);
-            InterpretableTable itm = SemanticConstructor.construct(
-                    syntax, result.matchedPairs(), contextItems);
-            return Optional.of(itm);
-        } catch (SemanticConstructor.MatchException e) {
-            return Optional.empty();
-        }
+        InterpretableTable[] selected = new InterpretableTable[1];
+        SyntaxMatcher.forEachMatch(atp, syntax, candidate -> {
+            try {
+                // Construction happens before the input is modified. A soft semantic
+                // failure rejects this candidate and resumes the complete search.
+                InterpretableTable itm = SemanticConstructor.construct(
+                        syntax, candidate.matchedPairs(), contextItems);
+                applyMatchedStructure(syntax, candidate);
+                selected[0] = itm;
+                return true;
+            } catch (SemanticConstructor.MatchException e) {
+                return false;
+            }
+        });
+        return Optional.ofNullable(selected[0]);
     }
 
     private static void applyMatchedStructure(TableSyntax syntax, MatchResult result) {

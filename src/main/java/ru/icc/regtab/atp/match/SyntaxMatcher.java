@@ -37,19 +37,68 @@ public final class SyntaxMatcher {
     }
 
     public static MatchResult match(TablePattern atp, TableSyntax syntax) {
-        List<Row> rows = syntax.rows();
-        if (!rowsSatisfyCondition(rows, 0, rows.size(), atp.condition())) {
-            return MatchResult.failure();
-        }
-        MatchState state = new MatchState();
-        MatchOutcome outcome = matchPatterns(atp.subtablePatterns(), rows, 0, state, StructureKind.ROW_SEQUENCE, -1);
-        if (!outcome.success() || outcome.nextIndex() != rows.size()) {
-            return MatchResult.failure();
-        }
-        return MatchResult.success(state.matchedPairs, state.matchedSubtables, state.matchedSubrows);
+        MatchResult[] selected = new MatchResult[1];
+        forEachMatch(atp, syntax, candidate -> {
+            selected[0] = candidate;
+            return true;
+        });
+        return selected[0] == null ? MatchResult.failure() : selected[0];
     }
 
-    private static <P, E> MatchOutcome matchPatterns(
+    /**
+     * Lazily enumerates complete matches in deterministic greedy order. Returning
+     * {@code false} from the visitor resumes hierarchical backtracking. Each result
+     * owns an immutable snapshot of the matched pairs and structure.
+     */
+    public static boolean forEachMatch(
+            TablePattern atp,
+            TableSyntax syntax,
+            java.util.function.Predicate<MatchResult> visitor) {
+        java.util.Objects.requireNonNull(atp, "atp");
+        java.util.Objects.requireNonNull(syntax, "syntax");
+        java.util.Objects.requireNonNull(visitor, "visitor");
+        List<Row> rows = syntax.rows();
+        if (!rowsSatisfyCondition(rows, 0, rows.size(), atp.condition())) {
+            return false;
+        }
+
+        MatchState fastState = new MatchState();
+        MatchOutcome fast = matchFastPatterns(
+                atp.subtablePatterns(), rows, 0, fastState, StructureKind.ROW_SEQUENCE, -1);
+        boolean skipFirst = false;
+        if (fast.success() && fast.nextIndex() == rows.size()) {
+            skipFirst = true;
+            if (visitor.test(MatchResult.success(
+                    fastState.matchedPairs, fastState.matchedSubtables, fastState.matchedSubrows))) {
+                return true;
+            }
+        } else if (!fast.success() && !fast.backtrack()) {
+            return false;
+        }
+
+        MatchState state = new MatchState();
+        AlternativeCursor cursor = matchAllPatterns(
+                atp.subtablePatterns(), rows, 0, state, StructureKind.ROW_SEQUENCE, -1);
+        while (true) {
+            Integer next = cursor.next();
+            if (next == null) {
+                return false;
+            }
+            if (next != rows.size()) {
+                continue;
+            }
+            if (skipFirst) {
+                skipFirst = false;
+                continue;
+            }
+            if (visitor.test(MatchResult.success(
+                    state.matchedPairs, state.matchedSubtables, state.matchedSubrows))) {
+                return true;
+            }
+        }
+    }
+
+    private static <P, E> MatchOutcome matchFastPatterns(
             List<P> patterns,
             List<E> elements,
             int elementIndex,
@@ -71,7 +120,10 @@ public final class SyntaxMatcher {
             // cell and row dispatchers fail on their own when i >= n.
             while (stack.size() < max) {
                 MatchSnapshot saved = state.snapshot();
-                MatchOutcome dispatched = dispatchPattern(pattern, elements, i, state, structureKind, rowIndex);
+                MatchOutcome dispatched = dispatchFastPattern(pattern, elements, i, state, structureKind, rowIndex);
+                if (dispatched.backtrack()) {
+                    return dispatched;
+                }
                 if (!dispatched.success()) {
                     state.restore(saved);
                     break;
@@ -91,31 +143,24 @@ public final class SyntaxMatcher {
             }
 
             if (j < patterns.size() - 1 && !stack.isEmpty()) {
-                while (true) {
-                    MatchOutcome next = matchPatterns(
-                            patterns.subList(j + 1, patterns.size()),
-                            elements,
-                            i,
-                            state,
-                            structureKind,
-                            rowIndex);
-                    if (next.success()) {
-                        return next;
-                    }
-                    if (stack.size() <= min) {
-                        return MatchOutcome.failure(i);
-                    }
-                    StackEntry released = stack.pop();
-                    i = released.index();
-                    state.restore(released.snapshot());
+                MatchOutcome next = matchFastPatterns(
+                        patterns.subList(j + 1, patterns.size()),
+                        elements,
+                        i,
+                        state,
+                        structureKind,
+                        rowIndex);
+                if (next.backtrack() || !next.success()) {
+                    return MatchOutcome.backtrack(i);
                 }
+                return next;
             }
         }
 
         return MatchOutcome.success(i);
     }
 
-    private static <P, E> MatchOutcome dispatchPattern(
+    private static <P, E> MatchOutcome dispatchFastPattern(
             P pattern,
             List<E> elements,
             int elementIndex,
@@ -145,7 +190,10 @@ public final class SyntaxMatcher {
             MatchState state) {
 
         MatchSnapshot saved = state.snapshot();
-        MatchOutcome inner = matchPatterns(pattern.rowPatterns(), rows, rowIndex, state, StructureKind.ROW_SEQUENCE, -1);
+        MatchOutcome inner = matchFastPatterns(pattern.rowPatterns(), rows, rowIndex, state, StructureKind.ROW_SEQUENCE, -1);
+        if (inner.backtrack()) {
+            return inner;
+        }
         if (!inner.success()) {
             state.restore(saved);
             return MatchOutcome.failure(rowIndex);
@@ -179,7 +227,10 @@ public final class SyntaxMatcher {
 
         List<Cell> cells = cellsOf(row);
         MatchSnapshot saved = state.snapshot();
-        MatchOutcome inner = matchPatterns(pattern.subrowPatterns(), cells, 0, state, StructureKind.CELL_SEQUENCE, row.index());
+        MatchOutcome inner = matchFastPatterns(pattern.subrowPatterns(), cells, 0, state, StructureKind.CELL_SEQUENCE, row.index());
+        if (inner.backtrack()) {
+            return inner;
+        }
         if (!inner.success() || inner.nextIndex() != cells.size()) {
             state.restore(saved);
             return MatchOutcome.failure(rowIndex);
@@ -196,7 +247,10 @@ public final class SyntaxMatcher {
             MatchState state) {
 
         MatchSnapshot saved = state.snapshot();
-        MatchOutcome inner = matchPatterns(pattern.cellPatterns(), cells, cellIndex, state, StructureKind.CELL_SEQUENCE, rowIndex);
+        MatchOutcome inner = matchFastPatterns(pattern.cellPatterns(), cells, cellIndex, state, StructureKind.CELL_SEQUENCE, rowIndex);
+        if (inner.backtrack()) {
+            return inner;
+        }
         if (!inner.success()) {
             state.restore(saved);
             return MatchOutcome.failure(cellIndex);
@@ -243,6 +297,311 @@ public final class SyntaxMatcher {
         }
 
         return MatchOutcome.success(cellIndex + 1);
+    }
+
+    private static <P, E> AlternativeCursor matchAllPatterns(
+            List<P> patterns,
+            List<E> elements,
+            int elementIndex,
+            MatchState state,
+            StructureKind structureKind,
+            int rowIndex) {
+        if (patterns.isEmpty()) {
+            return new OnceCursor(elementIndex);
+        }
+        return new MatchSequenceCursor<>(patterns, elements, 0, elementIndex, state, structureKind, rowIndex);
+    }
+
+    private static <P, E> AlternativeCursor dispatchAllPattern(
+            P pattern,
+            List<E> elements,
+            int elementIndex,
+            MatchState state,
+            StructureKind structureKind,
+            int rowIndex) {
+        if (pattern instanceof SubtablePattern subtablePattern) {
+            return dispatchAllSubtablePattern(subtablePattern, castRows(elements), elementIndex, state);
+        }
+        if (pattern instanceof RowPattern rowPattern) {
+            return dispatchAllRowPattern(rowPattern, castRows(elements), elementIndex, state);
+        }
+        if (pattern instanceof SubrowPattern subrowPattern) {
+            return dispatchAllSubrowPattern(subrowPattern, castCells(elements), elementIndex, rowIndex, state);
+        }
+        if (pattern instanceof CellPattern cellPattern) {
+            MatchOutcome outcome = dispatchCellPattern(cellPattern, castCells(elements), elementIndex, state);
+            return new OnceCursor(outcome.success() ? Integer.valueOf(outcome.nextIndex()) : null);
+        }
+        throw new IllegalArgumentException("Unsupported ATP pattern type for " + structureKind + ": " + pattern.getClass().getName());
+    }
+
+    private static AlternativeCursor dispatchAllSubtablePattern(
+            SubtablePattern pattern,
+            List<Row> rows,
+            int rowIndex,
+            MatchState state) {
+        AlternativeCursor inner = matchAllPatterns(
+                pattern.rowPatterns(), rows, rowIndex, state, StructureKind.ROW_SEQUENCE, -1);
+        return new AlternativeCursor() {
+            @Override
+            public Integer next() {
+                while (true) {
+                    Integer next = inner.next();
+                    if (next == null) {
+                        return null;
+                    }
+                    if (!rowsSatisfyCondition(rows, rowIndex, next, pattern.condition())) {
+                        continue;
+                    }
+                    state.matchedSubtables.add(next == rowIndex
+                            ? MatchedSubtable.empty(pattern, rowIndex)
+                            : new MatchedSubtable(pattern, rowIndex, next - 1));
+                    return next;
+                }
+            }
+        };
+    }
+
+    private static AlternativeCursor dispatchAllRowPattern(
+            RowPattern pattern,
+            List<Row> rows,
+            int rowIndex,
+            MatchState state) {
+        if (rowIndex >= rows.size() || !rowSatisfiesCondition(rows.get(rowIndex), pattern.condition())) {
+            return new OnceCursor(null);
+        }
+        List<Cell> cells = cellsOf(rows.get(rowIndex));
+        AlternativeCursor inner = matchAllPatterns(
+                pattern.subrowPatterns(), cells, 0, state, StructureKind.CELL_SEQUENCE, rowIndex);
+        return new AlternativeCursor() {
+            @Override
+            public Integer next() {
+                while (true) {
+                    Integer next = inner.next();
+                    if (next == null) {
+                        return null;
+                    }
+                    if (next == cells.size()) {
+                        return rowIndex + 1;
+                    }
+                }
+            }
+        };
+    }
+
+    private static AlternativeCursor dispatchAllSubrowPattern(
+            SubrowPattern pattern,
+            List<Cell> cells,
+            int cellIndex,
+            int rowIndex,
+            MatchState state) {
+        AlternativeCursor inner = matchAllPatterns(
+                pattern.cellPatterns(), cells, cellIndex, state, StructureKind.CELL_SEQUENCE, rowIndex);
+        return new AlternativeCursor() {
+            @Override
+            public Integer next() {
+                while (true) {
+                    Integer next = inner.next();
+                    if (next == null) {
+                        return null;
+                    }
+                    if (!cellsSatisfyCondition(cells, cellIndex, next, pattern.condition())) {
+                        continue;
+                    }
+                    if (next == cellIndex) {
+                        int col = cellIndex < cells.size() ? cells.get(cellIndex).col() : cells.size();
+                        state.matchedSubrows.add(MatchedSubrow.empty(pattern, rowIndex, col));
+                    } else {
+                        state.matchedSubrows.add(new MatchedSubrow(
+                                pattern,
+                                rowIndex,
+                                cells.get(cellIndex).col(),
+                                cells.get(next - 1).col()));
+                    }
+                    return next;
+                }
+            }
+        };
+    }
+
+    private interface AlternativeCursor {
+        Integer next();
+    }
+
+    private static final class OnceCursor implements AlternativeCursor {
+        private Integer value;
+
+        private OnceCursor(Integer value) {
+            this.value = value;
+        }
+
+        @Override
+        public Integer next() {
+            Integer result = value;
+            value = null;
+            return result;
+        }
+    }
+
+    private static final class MatchSequenceCursor<P, E> implements AlternativeCursor {
+        private final List<P> patterns;
+        private final List<E> elements;
+        private final int patternIndex;
+        private final MatchState state;
+        private final StructureKind structureKind;
+        private final int rowIndex;
+        private final RepeatCursor<P, E> repeat;
+        private AlternativeCursor rest;
+        private boolean done;
+
+        private MatchSequenceCursor(
+                List<P> patterns,
+                List<E> elements,
+                int patternIndex,
+                int elementIndex,
+                MatchState state,
+                StructureKind structureKind,
+                int rowIndex) {
+            this.patterns = patterns;
+            this.elements = elements;
+            this.patternIndex = patternIndex;
+            this.state = state;
+            this.structureKind = structureKind;
+            this.rowIndex = rowIndex;
+            this.repeat = new RepeatCursor<>(
+                    patterns.get(patternIndex), elements, elementIndex, state, structureKind, rowIndex);
+        }
+
+        @Override
+        public Integer next() {
+            if (done) {
+                return null;
+            }
+            while (true) {
+                if (rest != null) {
+                    Integer next = rest.next();
+                    if (next != null) {
+                        return next;
+                    }
+                    rest = null;
+                }
+                Integer next = repeat.next();
+                if (next == null) {
+                    done = true;
+                    return null;
+                }
+                rest = matchAllPatterns(
+                        patterns.subList(patternIndex + 1, patterns.size()),
+                        elements,
+                        next,
+                        state,
+                        structureKind,
+                        rowIndex);
+            }
+        }
+    }
+
+    private static final class RepeatCursor<P, E> implements AlternativeCursor {
+        private final P pattern;
+        private final List<E> elements;
+        private final MatchState state;
+        private final StructureKind structureKind;
+        private final int rowIndex;
+        private final int min;
+        private final int max;
+        private final ArrayDeque<RepeatFrame> frames = new ArrayDeque<>();
+        private Integer pending;
+        private boolean done;
+
+        private RepeatCursor(
+                P pattern,
+                List<E> elements,
+                int elementIndex,
+                MatchState state,
+                StructureKind structureKind,
+                int rowIndex) {
+            this.pattern = pattern;
+            this.elements = elements;
+            this.state = state;
+            this.structureKind = structureKind;
+            this.rowIndex = rowIndex;
+            Quantifier quantifier = quantifierOf(pattern);
+            this.min = quantifier.min();
+            this.max = quantifier.max();
+            if (max == 0) {
+                pending = elementIndex;
+                return;
+            }
+            MatchSnapshot before = state.snapshot();
+            AlternativeCursor dispatched = dispatchAllPattern(
+                    pattern, elements, elementIndex, state, structureKind, rowIndex);
+            MatchSnapshot resume = state.snapshot();
+            frames.push(new RepeatFrame(elementIndex, 0, before, resume, dispatched));
+        }
+
+        @Override
+        public Integer next() {
+            if (done) {
+                return null;
+            }
+            if (pending != null) {
+                Integer result = pending;
+                pending = null;
+                done = true;
+                return result;
+            }
+            while (!frames.isEmpty()) {
+                RepeatFrame frame = frames.peek();
+                state.restore(frame.resume);
+                Integer next = frame.dispatch.next();
+                if (next != null) {
+                    frame.resume = state.snapshot();
+                    if (next == frame.position) {
+                        // A zero-progress candidate is emitted once and never repeated.
+                        return next;
+                    }
+                    int count = frame.count + 1;
+                    if (count < max) {
+                        MatchSnapshot before = state.snapshot();
+                        AlternativeCursor dispatched = dispatchAllPattern(
+                                pattern, elements, next, state, structureKind, rowIndex);
+                        MatchSnapshot resume = state.snapshot();
+                        frames.push(new RepeatFrame(next, count, before, resume, dispatched));
+                    } else {
+                        return next;
+                    }
+                } else {
+                    frames.pop();
+                    state.restore(frame.state);
+                    if (frame.count >= min) {
+                        return frame.position;
+                    }
+                }
+            }
+            done = true;
+            return null;
+        }
+    }
+
+    private static final class RepeatFrame {
+        private final int position;
+        private final int count;
+        private final MatchSnapshot state;
+        private MatchSnapshot resume;
+        private final AlternativeCursor dispatch;
+
+        private RepeatFrame(
+                int position,
+                int count,
+                MatchSnapshot state,
+                MatchSnapshot resume,
+                AlternativeCursor dispatch) {
+            this.position = position;
+            this.count = count;
+            this.state = state;
+            this.resume = resume;
+            this.dispatch = dispatch;
+        }
     }
 
     private static boolean rowsSatisfyCondition(
@@ -336,13 +695,17 @@ public final class SyntaxMatcher {
         CELL_SEQUENCE
     }
 
-    private record MatchOutcome(boolean success, int nextIndex) {
+    private record MatchOutcome(boolean success, int nextIndex, boolean backtrack) {
         private static MatchOutcome success(int nextIndex) {
-            return new MatchOutcome(true, nextIndex);
+            return new MatchOutcome(true, nextIndex, false);
         }
 
         private static MatchOutcome failure(int nextIndex) {
-            return new MatchOutcome(false, nextIndex);
+            return new MatchOutcome(false, nextIndex, false);
+        }
+
+        private static MatchOutcome backtrack(int nextIndex) {
+            return new MatchOutcome(false, nextIndex, true);
         }
     }
 
