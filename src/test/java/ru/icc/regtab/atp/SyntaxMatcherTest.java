@@ -662,6 +662,83 @@ class SyntaxMatcherTest {
         assertEquals(2, result.matchedSubtables().get(1).rowStart());
     }
 
+    private static TablePattern repeatedSubtables(int count) {
+        return TablePattern.of(SubtablePattern.of(
+                Quantifier.exactly(count),
+                RowPattern.of(Quantifier.oneOrMore(), CellPattern.of(AtomicContentSpec.val()))));
+    }
+
+    private static TablePattern repeatedSubrows(int count) {
+        return TablePattern.of(SubtablePattern.of(RowPattern.of(
+                Quantifier.one(),
+                SubrowPattern.of(
+                        Quantifier.exactly(count),
+                        CellPattern.of(Quantifier.oneOrMore(), AtomicContentSpec.val())))));
+    }
+
+    @Test
+    void hierarchicalBacktracking_fastPathUnmetMinimumForSubtables() {
+        var syntax = table(new String[][]{{"A"}, {"B"}});
+        var atp = repeatedSubtables(2);
+
+        MatchResult result = SyntaxMatcher.match(atp, syntax);
+        assertTrue(result.success());
+        assertEquals(2, result.matchedSubtables().size());
+        assertEquals(0, result.matchedSubtables().get(0).rowStart());
+        assertEquals(0, result.matchedSubtables().get(0).rowEnd());
+        assertEquals(1, result.matchedSubtables().get(1).rowStart());
+        assertEquals(1, result.matchedSubtables().get(1).rowEnd());
+        assertEquals(List.of("A", "B"), result.matchedPairs().stream().map(p -> p.cell().text()).toList());
+
+        assertTrue(AtpMatcher.match(atp, syntax).isPresent());
+        assertEquals(2, syntax.subtables().size());
+        assertEquals(0, syntax.subtables().get(0).rowStart());
+        assertEquals(0, syntax.subtables().get(0).rowEnd());
+        assertEquals(1, syntax.subtables().get(1).rowStart());
+        assertEquals(1, syntax.subtables().get(1).rowEnd());
+    }
+
+    @Test
+    void hierarchicalBacktracking_fastPathUnmetMinimumForSubrows() {
+        var syntax = table(new String[][]{{"A", "B"}});
+        var atp = repeatedSubrows(2);
+
+        MatchResult result = SyntaxMatcher.match(atp, syntax);
+        assertTrue(result.success());
+        assertEquals(2, result.matchedSubrows().size());
+        assertEquals(0, result.matchedSubrows().get(0).colStart());
+        assertEquals(0, result.matchedSubrows().get(0).colEnd());
+        assertEquals(1, result.matchedSubrows().get(1).colStart());
+        assertEquals(1, result.matchedSubrows().get(1).colEnd());
+        assertEquals(List.of("A", "B"), result.matchedPairs().stream().map(p -> p.cell().text()).toList());
+
+        assertTrue(AtpMatcher.match(atp, syntax).isPresent());
+        assertEquals(2, syntax.rows().get(0).subrows().size());
+        assertEquals(0, syntax.rows().get(0).subrows().get(0).colStart());
+        assertEquals(0, syntax.rows().get(0).subrows().get(0).colEnd());
+        assertEquals(1, syntax.rows().get(0).subrows().get(1).colStart());
+        assertEquals(1, syntax.rows().get(0).subrows().get(1).colEnd());
+    }
+
+    @Test
+    void hierarchicalBacktracking_fastPathUnmetMinimumStillEnforcesMinimum() {
+        var subtableSyntax = table(new String[][]{{"A"}, {"B"}});
+        var subtables = repeatedSubtables(3);
+        assertFalse(SyntaxMatcher.match(subtables, subtableSyntax).success());
+        assertTrue(AtpMatcher.match(subtables, subtableSyntax).isEmpty());
+        assertEquals(1, subtableSyntax.subtables().size());
+        assertEquals(0, subtableSyntax.subtables().get(0).rowStart());
+        assertEquals(1, subtableSyntax.subtables().get(0).rowEnd());
+
+        var subrowSyntax = table(new String[][]{{"A", "B"}});
+        var subrows = repeatedSubrows(3);
+        assertFalse(SyntaxMatcher.match(subrows, subrowSyntax).success());
+        assertTrue(AtpMatcher.match(subrows, subrowSyntax).isEmpty());
+        assertEquals(1, subrowSyntax.rows().get(0).subrows().size());
+        assertEquals(0, subrowSyntax.rows().get(0).subrows().get(0).colStart());
+        assertEquals(1, subrowSyntax.rows().get(0).subrows().get(0).colEnd());
+    }
+
     private static CompoundContentSpec colonPair() {
         return CompoundContentSpec.of(
                 AtomicContentSpec.val(),

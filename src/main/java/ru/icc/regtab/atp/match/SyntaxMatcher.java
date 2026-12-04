@@ -139,7 +139,7 @@ public final class SyntaxMatcher {
             }
 
             if (stack.size() < min) {
-                return MatchOutcome.failure(i);
+                return MatchOutcome.backtrack(i);
             }
 
             if (j < patterns.size() - 1 && !stack.isEmpty()) {

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-04
+
+### Fixed
+
+- **Repeated subtables and subrows now backtrack when a fast-path candidate cannot meet the
+  minimum cardinality.** `SyntaxMatcher` previously treated an unmet minimum as a terminal
+  failure, rejecting valid partitions of rows or cells among repeated subtables or subrows.
+  It now backtracks and tries shorter preceding matches while still enforcing the requested
+  minimum.
+
 ## [0.7.2] - 2026-12-04
 
 ### Fixed
