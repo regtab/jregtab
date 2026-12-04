@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-04
+
+### Fixed
+
+- **ATP matching no longer stops at a semantically invalid match.** `AtpMatcher` previously
+  returned no match when semantic construction rejected the first complete syntactic match,
+  even if a later alternative was valid. The matcher now enumerates complete matches lazily in
+  deterministic greedy order and backtracks across nested subtables, rows, subrows, and repeated
+  patterns until semantic construction succeeds. The input syntax is modified only after a match
+  has been accepted and is left unchanged when every candidate fails. `SyntaxMatcher.forEachMatch`
+  exposes the complete-match enumeration API; `SyntaxMatcher.match` retains its first-match
+  behavior.
+
 ## [0.7.1] - 2026-08-29
 
 ### Fixed
