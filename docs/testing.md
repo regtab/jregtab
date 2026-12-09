@@ -182,4 +182,4 @@ regenerates the positive corpus in memory from the task tests and fails if the c
 files are stale (fix: rerun `ConformanceCorpusGenerator`, commit the diff).
 
 Both jobs run in CI (`.github/workflows/ci.yml`): `test` runs the full suite, the fast
-`conformance` job gives downstream RTL implementations (pyRegTab) a named status to pin.
+`conformance` job gives downstream RTL implementations (RegTab) a named status to pin.

@@ -107,7 +107,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   constructing `ActionSpec` through the 7-component canonical constructor with a `Set<Integer>`
   positional argument, or calling `new ConcatOperation(Set.of(…))`, needs to switch to
   `RecordKey.positions(…)`.
-- Downstream: pyRegTab needs to implement named key references to pass the new conformance cases.
+- Downstream: RegTab needs to implement named key references to pass the new conformance cases.
 
 ## [0.6.0] - 2026-08-28
 

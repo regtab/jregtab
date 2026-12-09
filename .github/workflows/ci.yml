@@ -19,7 +19,7 @@ jobs:
       - run: mvn -B test
 
   # Fast named status for the RTL conformance corpus — referenced by downstream
-  # RTL implementations (pyRegTab) that pin this repository as upstream.
+  # RTL implementations (RegTab) that pin this repository as upstream.
   conformance:
     runs-on: ubuntu-latest
     steps:

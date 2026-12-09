@@ -3,7 +3,7 @@
 This directory is the **normative test corpus of the RTL language**. Together with the
 grammar (`src/main/antlr4/ru/icc/regtab/rtl/RTL.g4`, the normative specification), it
 defines what any RTL implementation must accept, reject, and produce. The reference
-implementation is the jRegTab compiler; downstream implementations (e.g. the pyRegTab
+implementation is the jRegTab compiler; downstream implementations (e.g. the RegTab
 hand-written parser) pin this repository as upstream and run the same corpus in their CI.
 
 ## Layout

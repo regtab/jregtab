@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Executable contract of the RTL conformance corpus (see {@code conformance/README.md}).
- * Any RTL implementation (the reference jRegTab compiler here, the pyRegTab parser
+ * Any RTL implementation (the reference jRegTab compiler here, the RegTab parser
  * in its own suite) must satisfy exactly these checks:
  * <ol>
  *   <li>every {@code positive/<id>.rtl} compiles;</li>

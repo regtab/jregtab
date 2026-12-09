@@ -104,7 +104,7 @@ flowchart TB
 ```
 
 The grammar lives at `src/main/antlr4/ru/icc/regtab/rtl/RTL.g4` and is the **normative
-specification of RTL**: alternative implementations (e.g. the pyRegTab hand-written
+specification of RTL**: alternative implementations (e.g. the RegTab hand-written
 parser) do not have to generate their parser from it, but must pass the shared
 [conformance corpus](testing.md#rtl-conformance-corpus) (`conformance/`), which pairs
 every benchmark RTL string with its canonical serialized form and lists inputs that
