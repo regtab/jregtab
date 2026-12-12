@@ -271,6 +271,21 @@ public final class TableInterpreter {
         }
         schemaAttrs.add(a1);
 
+        List<CellDerivedItem> anonymousAnchors = new ArrayList<>();
+        for (CellDerivedItem anchor : anchors) {
+            if (ws.assoc(anchor) == null) anonymousAnchors.add(anchor);
+        }
+        if (!anonymousAnchors.isEmpty()) {
+            String anonymousAnchorAttribute = anonymousAttribute(1);
+            schemaAttrs.add(anonymousAnchorAttribute);
+            for (CellDerivedItem anchor : anonymousAnchors) {
+                String v = ws.val(anchor);
+                if (v != null) {
+                    ws.setAvp(anchor, anonymousAnchorAttribute, v);
+                }
+            }
+        }
+
         List<int[]> triples = strategy.buildVisitOrder(anchors, allRec);
         Set<String> inSchema = new LinkedHashSet<>(schemaAttrs);
 
