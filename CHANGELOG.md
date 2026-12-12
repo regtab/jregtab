@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-12
+
+### Fixed
+
+- **Anonymous attribute names are fresh with respect to the current attribute domain.** Schema
+  construction now deterministically skips names already used by attribute-associated items or
+  AVPs and tries subsequent template indices. This applies to anchor and non-anchor anonymous
+  attributes, while the same logical position across records reuses its selected name. Previously
+  an existing `$a_1` could collide with the generated `$a_1` and abort recordset extraction.
+
 ## [0.7.4] - 2026-12-12
 
 ### Fixed
