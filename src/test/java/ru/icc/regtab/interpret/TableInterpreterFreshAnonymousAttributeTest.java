@@ -43,6 +43,19 @@ class TableInterpreterFreshAnonymousAttributeTest {
                 .toList();
     }
 
+    private static void assertOriginalAttributeNameRemainsOccupied(String operation) {
+        Recordset rs = run("""
+                [ [VAL: 'ND'->AVP, ()->REC] [ATTR: RT->%s] [VAL] ]
+                [ [VAL: ()->REC] [ATTR: RT->%s] [VAL] ]
+                """.formatted(operation, operation),
+                new String[][]{{"0", "$a_1", "X"}, {"8", "$a_1", "X"}});
+
+        assertEquals(List.of("ND", "$a_2"), rs.schema().attributes());
+        assertEquals(Arrays.asList(
+                Arrays.asList("0", null),
+                Arrays.asList(null, "8")), recordValues(rs));
+    }
+
     @Test
     void mixedAnchorCollision_usesNextFreeName() {
         Recordset rs = run(MIXED_COLLISION, new String[][]{{"0"}, {"8"}});
@@ -77,6 +90,21 @@ class TableInterpreterFreshAnonymousAttributeTest {
         assertEquals(Arrays.asList(
                 Arrays.asList("0", null),
                 Arrays.asList(null, "8")), recordValues(rs));
+    }
+
+    @Test
+    void fillModifiedAttributeItem_originalNameStillReservesFreshName() {
+        assertOriginalAttributeNameRemainsOccupied("FILL");
+    }
+
+    @Test
+    void prefixModifiedAttributeItem_originalNameStillReservesFreshName() {
+        assertOriginalAttributeNameRemainsOccupied("PREFIX");
+    }
+
+    @Test
+    void suffixModifiedAttributeItem_originalNameStillReservesFreshName() {
+        assertOriginalAttributeNameRemainsOccupied("SUFFIX");
     }
 
     @Test

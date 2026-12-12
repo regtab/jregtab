@@ -8,6 +8,7 @@ import ru.icc.regtab.itm.semantics.action.InterpretationAction;
 import ru.icc.regtab.itm.semantics.item.CellDerivedItem;
 import ru.icc.regtab.itm.semantics.item.ContextDerivedItem;
 import ru.icc.regtab.itm.semantics.item.Item;
+import ru.icc.regtab.itm.semantics.item.ItemType;
 import ru.icc.regtab.itm.semantics.operation.*;
 import ru.icc.regtab.itm.semantics.provider.ItemProvider;
 import ru.icc.regtab.recordset.Record;
@@ -62,8 +63,9 @@ public final class TableInterpreter {
      * Sets the template for generating anonymous attribute names.
      * The placeholder {@code %i} is replaced by the positional index.
          * <p>Example: {@code "A%i"} produces {@code "A1"}, {@code "A2"}, etc.
-     * If a generated name is already present in the current attribute domain,
-     * subsequent indices are tried until a fresh name is found.
+     * If a generated name is already present in the attribute domain, including
+     * original attribute-item names replaced by string operations, subsequent
+     * indices are tried until a fresh name is found.
      * <p>Default: {@code "$a_%i"}.
      */
     public TableInterpreter withAnonymousAttributeTemplate(String template) {
@@ -113,7 +115,7 @@ public final class TableInterpreter {
         diagnostics = List.copyOf(ws.diagnostics());
 
         // Phase 3: Recordset extraction
-        Recordset recordset = extractRecordset(ws);
+        Recordset recordset = extractRecordset(ws, sem);
 
         // Phase 4: Recordset transformation
         recordset = transformRecordset(recordset);
@@ -239,24 +241,30 @@ public final class TableInterpreter {
 
     // --- Phase 3: Recordset extraction ---
 
-    private Recordset extractRecordset(WorkingState ws) {
+    private Recordset extractRecordset(WorkingState ws, TableSemantics sem) {
         if (!ws.isRecordsetConsistent()) {
             throw new IllegalStateException("Working state is not recordset-consistent");
         }
 
-        Schema schema = constructSchema(ws);
+        Schema schema = constructSchema(ws, sem);
         List<Record> records = generateRecords(ws, schema);
 
         return new Recordset(schema, records);
     }
 
-    private Schema constructSchema(WorkingState ws) {
+    private Schema constructSchema(WorkingState ws, TableSemantics sem) {
         Map<CellDerivedItem, List<List<Item>>> allRec = ws.allRec();      // live anchors only
         List<CellDerivedItem> anchors = new ArrayList<>(allRec.keySet());
 
         List<String> schemaAttrs = new ArrayList<>();
         Map<Integer, String> anonMap = new HashMap<>();
         Set<String> attributeDomain = new HashSet<>(ws.allAttr().values());
+        for (CellDerivedItem item : sem.cellDerivedItems()) {
+            if (item.type() == ItemType.ATTRIBUTE) attributeDomain.add(item.str());
+        }
+        for (ContextDerivedItem item : sem.contextDerivedItems()) {
+            if (item.type() == ItemType.ATTRIBUTE) attributeDomain.add(item.str());
+        }
         for (var avp : ws.allAvp().values()) {
             attributeDomain.add(avp.attribute());
         }
