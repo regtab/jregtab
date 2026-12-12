@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-12
+
+### Fixed
+
+- **Fresh anonymous naming preserves original attribute-item names.** The attribute domain now
+  includes names from the semantic layer even after `FILL`, `PREFIX`, or `SUFFIX` changes an
+  attribute item's current value. Generated anonymous attributes therefore cannot reuse an
+  original name that remains occupied in the attribute domain.
+
 ## [0.7.5] - 2026-12-12
 
 ### Fixed
