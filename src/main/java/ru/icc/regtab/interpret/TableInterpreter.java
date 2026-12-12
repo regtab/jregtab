@@ -62,6 +62,8 @@ public final class TableInterpreter {
      * Sets the template for generating anonymous attribute names.
      * The placeholder {@code %i} is replaced by the positional index.
          * <p>Example: {@code "A%i"} produces {@code "A1"}, {@code "A2"}, etc.
+     * If a generated name is already present in the current attribute domain,
+     * subsequent indices are tried until a fresh name is found.
      * <p>Default: {@code "$a_%i"}.
      */
     public TableInterpreter withAnonymousAttributeTemplate(String template) {
@@ -254,6 +256,10 @@ public final class TableInterpreter {
 
         List<String> schemaAttrs = new ArrayList<>();
         Map<Integer, String> anonMap = new HashMap<>();
+        Set<String> attributeDomain = new HashSet<>(ws.allAttr().values());
+        for (var avp : ws.allAvp().values()) {
+            attributeDomain.add(avp.attribute());
+        }
 
         String a1 = null;
         for (CellDerivedItem anchor : anchors) {
@@ -261,7 +267,7 @@ public final class TableInterpreter {
             if (a != null) { a1 = a; break; }
         }
         if (a1 == null) {
-            a1 = anonymousAttribute(1);
+            a1 = freshAnonymousAttribute(1, attributeDomain);
             for (CellDerivedItem anchor : anchors) {
                 String v = ws.val(anchor);
                 if (v != null) {
@@ -276,7 +282,7 @@ public final class TableInterpreter {
             if (ws.assoc(anchor) == null) anonymousAnchors.add(anchor);
         }
         if (!anonymousAnchors.isEmpty()) {
-            String anonymousAnchorAttribute = anonymousAttribute(1);
+            String anonymousAnchorAttribute = freshAnonymousAttribute(1, attributeDomain);
             schemaAttrs.add(anonymousAnchorAttribute);
             for (CellDerivedItem anchor : anonymousAnchors) {
                 String v = ws.val(anchor);
@@ -305,7 +311,7 @@ public final class TableInterpreter {
                 }
             } else {
                 if (!anonMap.containsKey(posIdx)) {
-                    String anonAttr = anonymousAttribute(posIdx + 1);
+                    String anonAttr = freshAnonymousAttribute(posIdx + 1, attributeDomain);
                     anonMap.put(posIdx, anonAttr);
                     schemaAttrs.add(anonAttr);
                     inSchema.add(anonAttr);
@@ -318,6 +324,13 @@ public final class TableInterpreter {
         }
 
         return new Schema(schemaAttrs);
+    }
+
+    private String freshAnonymousAttribute(int index, Set<String> attributeDomain) {
+        for (int i = index; ; i++) {
+            String candidate = anonymousAttribute(i);
+            if (attributeDomain.add(candidate)) return candidate;
+        }
     }
 
     private String anonymousAttribute(int index) {
