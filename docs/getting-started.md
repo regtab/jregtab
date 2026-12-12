@@ -15,14 +15,14 @@ Add jRegTab to your project:
     <dependency>
         <groupId>ru.icc.regtab</groupId>
         <artifactId>regtab</artifactId>
-        <version>0.7.3</version>
+        <version>0.7.4</version>
     </dependency>
     ```
 
 === "Gradle"
 
     ```groovy
-    implementation 'ru.icc.regtab:regtab:0.7.3'
+    implementation 'ru.icc.regtab:regtab:0.7.4'
     ```
 
 ## Core concepts

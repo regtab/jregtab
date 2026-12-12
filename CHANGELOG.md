@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-12
+
+### Fixed
+
+- **Recordset extraction preserves mixed named/anonymous live anchors.** When only some live
+  anchors have associated attributes, schema construction now adds one anonymous anchor attribute
+  after the common named attribute and binds every remaining anonymous anchor to it. Previously
+  those anchors were skipped during record generation and their values became missing. Homogeneous
+  and empty anchor groups retain their existing schemas.
+
 ## [0.7.3] - 2026-12-04
 
 ### Fixed
