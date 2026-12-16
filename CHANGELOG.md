@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-16
+
+### Fixed
+
+- **ATP matching replaces the matched table layout atomically.** Repeated matching no longer
+  accumulates duplicate subrows or retains stale partitions and cell references. A successful match
+  replaces the complete subtable/subrow structure, while a failed or semantically rejected match
+  preserves the original layout.
+- **Invalid table layouts are rejected before matching and interpretation.** `TableSyntax`
+  now validates that subtables and subrows are ordered, non-empty, in bounds, and cover the table
+  exactly once. Matched structures are fully validated before replacement, preventing partial
+  mutation when an invalid layout is supplied.
+
 ## [0.7.6] - 2026-12-12
 
 ### Fixed
