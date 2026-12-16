@@ -105,6 +105,8 @@ public final class TableInterpreter {
      * Interprets the given table and returns the resulting recordset.
      */
     public Recordset interpret(InterpretableTable table) {
+        Objects.requireNonNull(table, "table");
+        table.syntax().validateLayout();
         TableSemantics sem = table.semantics();
 
         // Phase 1: Working state initialization

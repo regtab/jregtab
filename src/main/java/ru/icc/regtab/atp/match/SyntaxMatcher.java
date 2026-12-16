@@ -57,6 +57,7 @@ public final class SyntaxMatcher {
         java.util.Objects.requireNonNull(atp, "atp");
         java.util.Objects.requireNonNull(syntax, "syntax");
         java.util.Objects.requireNonNull(visitor, "visitor");
+        syntax.validateLayout();
         List<Row> rows = syntax.rows();
         if (!rowsSatisfyCondition(rows, 0, rows.size(), atp.condition())) {
             return false;

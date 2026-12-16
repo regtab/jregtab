@@ -3,6 +3,7 @@ package ru.icc.regtab.itm.syntax;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The syntactic layer of an ITM instance: a grid of cells with layout,
@@ -13,8 +14,9 @@ import java.util.List;
  * one {@link Subtable} spanning all rows, one {@link Row} per grid row,
  * and one {@link Subrow} per row spanning all columns.
  * <p>
- * The structure can be refined later via {@link #defineSubtables} and
- * {@link #defineSubrow} (e.g. after RTL pattern matching).
+ * The structure can be refined incrementally via {@link #defineSubtables} and
+ * {@link #defineSubrow}. ATP matching replaces the complete structure via
+ * {@link #replaceMatchedStructure}.
  */
 public final class TableSyntax {
 
@@ -55,7 +57,7 @@ public final class TableSyntax {
         }
         subtables.add(defaultSt);
 
-        updateCellSubtableRefs();
+        updateCellReferences();
     }
 
     public int numRows() { return numRows; }
@@ -131,7 +133,7 @@ public final class TableSyntax {
             }
             subtables.add(st);
         }
-        updateCellSubtableRefs();
+        updateCellReferences();
     }
 
     /**
@@ -165,15 +167,148 @@ public final class TableSyntax {
             subrow.addCell(grid[rowIndex][c]);
         }
         row.addSubrow(subrow);
+        updateCellReferences();
     }
 
-    private void updateCellSubtableRefs() {
-        for (Subtable st : subtables) {
-            for (Row row : st.rows()) {
-                for (Subrow sr : row.subrows()) {
-                    for (Cell cell : sr.cells()) {
-                        cell.setSubtable(st);
-                    }
+    /**
+     * Validates that this completed layout has ordered, non-empty intervals
+     * covering every row and column exactly once.
+     * <p>
+     * Runs in {@code O(|ST| + |SR|)} on completed layouts and does not scan
+     * cells or check their back-references. Incremental construction may
+     * temporarily be incomplete; call this method explicitly before use.
+     */
+    public void validateLayout() {
+        if (rows.length != numRows || grid.length != numRows) {
+            throw new IllegalArgumentException("Invalid layout: row storage does not match numRows=" + numRows);
+        }
+        validateSubtables(numRows, subtables);
+        for (int r = 0; r < numRows; r++) {
+            if (rows[r] == null || grid[r] == null || grid[r].length != numCols) {
+                throw new IllegalArgumentException("Invalid layout: inconsistent storage in row " + r);
+            }
+            validateSubrows(numCols, r, rows[r].subrows());
+        }
+    }
+
+    /**
+     * Replaces a complete structure produced by ATP matching.
+     * All intervals are validated before the current structure is changed.
+     */
+    public void replaceMatchedStructure(List<Subtable> matchedSubtables, List<List<Subrow>> matchedSubrows) {
+        Objects.requireNonNull(matchedSubtables, "matchedSubtables");
+        Objects.requireNonNull(matchedSubrows, "matchedSubrows");
+        if (matchedSubrows.size() != numRows) {
+            throw new IllegalArgumentException("Matched subrow rows: " + matchedSubrows.size() + " != " + numRows);
+        }
+
+        validateSubtables(numRows, matchedSubtables);
+        for (int r = 0; r < numRows; r++) {
+            validateSubrows(numCols, r, matchedSubrows.get(r));
+        }
+
+        List<Subtable> replacementSubtables = new ArrayList<>(matchedSubtables.size());
+        for (Subtable definition : matchedSubtables) {
+            replacementSubtables.add(new Subtable(definition.rowStart(), definition.rowEnd()));
+        }
+        List<List<Subrow>> replacementSubrows = new ArrayList<>(numRows);
+        for (List<Subrow> definitions : matchedSubrows) {
+            List<Subrow> rowSubrows = new ArrayList<>(definitions.size());
+            for (Subrow definition : definitions) {
+                rowSubrows.add(new Subrow(definition.colStart(), definition.colEnd()));
+            }
+            replacementSubrows.add(rowSubrows);
+        }
+
+        subtables.clear();
+        for (Subtable subtable : replacementSubtables) {
+            for (int r = subtable.rowStart(); r <= subtable.rowEnd(); r++) {
+                subtable.addRow(rows[r]);
+            }
+            subtables.add(subtable);
+        }
+        for (int r = 0; r < numRows; r++) {
+            rows[r].clearSubrows();
+            for (Subrow subrow : replacementSubrows.get(r)) {
+                for (int c = subrow.colStart(); c <= subrow.colEnd(); c++) {
+                    subrow.addCell(grid[r][c]);
+                }
+                rows[r].addSubrow(subrow);
+            }
+        }
+        updateCellReferences();
+    }
+
+    private static void validateSubtables(int numRows, List<Subtable> subtables) {
+        int nextRow = 0;
+        for (int index = 0; index < subtables.size(); index++) {
+            Subtable subtable = Objects.requireNonNull(subtables.get(index), "subtable");
+            if (subtable.rowEnd() < subtable.rowStart()) {
+                throw new IllegalArgumentException("Invalid layout: subtable " + index + " has empty interval ["
+                        + subtable.rowStart() + ", " + subtable.rowEnd() + "]");
+            }
+            if (subtable.rowStart() != nextRow) {
+                throw new IllegalArgumentException("Invalid layout: subtable " + index + " interval ["
+                        + subtable.rowStart() + ", " + subtable.rowEnd() + "] starts at row "
+                        + subtable.rowStart() + ", expected " + nextRow);
+            }
+            if (subtable.rowEnd() >= numRows) {
+                throw new IllegalArgumentException("Invalid layout: subtable " + index + " interval ["
+                        + subtable.rowStart() + ", " + subtable.rowEnd() + "] exceeds row count " + numRows);
+            }
+            nextRow = subtable.rowEnd() + 1;
+        }
+        if (nextRow != numRows) {
+            throw new IllegalArgumentException("Invalid layout: subtables cover " + nextRow
+                    + " rows, expected " + numRows);
+        }
+    }
+
+    private static void validateSubrows(int numCols, int rowIndex, List<Subrow> subrows) {
+        Objects.requireNonNull(subrows, "subrows");
+        int nextCol = 0;
+        for (int index = 0; index < subrows.size(); index++) {
+            Subrow subrow = Objects.requireNonNull(subrows.get(index), "subrow");
+            if (subrow.colEnd() < subrow.colStart()) {
+                throw new IllegalArgumentException("Invalid layout: row " + rowIndex + " subrow " + index
+                        + " has empty interval [" + subrow.colStart() + ", " + subrow.colEnd() + "]");
+            }
+            if (subrow.colStart() != nextCol) {
+                throw new IllegalArgumentException("Invalid layout: row " + rowIndex + " subrow " + index
+                        + " interval [" + subrow.colStart() + ", " + subrow.colEnd() + "] starts at column "
+                        + subrow.colStart() + ", expected " + nextCol);
+            }
+            if (subrow.colEnd() >= numCols) {
+                throw new IllegalArgumentException("Invalid layout: row " + rowIndex + " subrow " + index
+                        + " interval [" + subrow.colStart() + ", " + subrow.colEnd()
+                        + "] exceeds column count " + numCols);
+            }
+            nextCol = subrow.colEnd() + 1;
+        }
+        if (nextCol != numCols) {
+            throw new IllegalArgumentException("Invalid layout: row " + rowIndex + " subrows cover "
+                    + nextCol + " columns, expected " + numCols);
+        }
+    }
+
+    private void updateCellReferences() {
+        for (int r = 0; r < numRows; r++) {
+            for (int c = 0; c < numCols; c++) {
+                grid[r][c].setSubtable(null);
+                grid[r][c].setSubrow(null);
+            }
+        }
+        for (Subtable subtable : subtables) {
+            for (Row row : subtable.rows()) {
+                for (int c = 0; c < numCols; c++) {
+                    grid[row.index()][c].setSubtable(subtable);
+                }
+            }
+        }
+        for (int r = 0; r < numRows; r++) {
+            for (Subrow subrow : rows[r].subrows()) {
+                for (int c = subrow.colStart(); c <= subrow.colEnd(); c++) {
+                    grid[r][c].setSubrow(subrow);
                 }
             }
         }

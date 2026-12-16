@@ -3,15 +3,20 @@ package ru.icc.regtab.atp;
 import ru.icc.regtab.itm.InterpretableTable;
 import ru.icc.regtab.atp.match.MatchResult;
 import ru.icc.regtab.atp.match.MatchedSubrow;
+import ru.icc.regtab.atp.match.MatchedSubtable;
 import ru.icc.regtab.atp.match.SemanticConstructor;
 import ru.icc.regtab.atp.match.SyntaxMatcher;
 import ru.icc.regtab.atp.spec.TablePattern;
 import ru.icc.regtab.itm.semantics.item.ContextDerivedItem;
+import ru.icc.regtab.itm.syntax.Subrow;
+import ru.icc.regtab.itm.syntax.Subtable;
 import ru.icc.regtab.itm.syntax.TableSyntax;
 
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -90,20 +95,21 @@ public final class AtpMatcher {
 
     private static void applyMatchedStructure(TableSyntax syntax, MatchResult result) {
         // Empty (zero-width) matches are not materialized: they cover no cells.
-        int[] starts = result.matchedSubtables().stream()
+        List<Subtable> subtables = result.matchedSubtables().stream()
                 .filter(m -> !m.isEmpty())
-                .mapToInt(m -> m.rowStart())
-                .distinct()
-                .sorted()
-                .toArray();
-        if (starts.length > 0) {
-            syntax.defineSubtables(starts);
+                .sorted(Comparator.comparingInt(MatchedSubtable::rowStart)
+                        .thenComparingInt(MatchedSubtable::rowEnd))
+                .map(m -> new Subtable(m.rowStart(), m.rowEnd()))
+                .toList();
+        List<List<Subrow>> subrows = new ArrayList<>(syntax.numRows());
+        for (int r = 0; r < syntax.numRows(); r++) {
+            subrows.add(new ArrayList<>());
         }
-
         result.matchedSubrows().stream()
                 .filter(m -> !m.isEmpty())
                 .sorted(Comparator.comparingInt(MatchedSubrow::rowIndex)
                         .thenComparingInt(MatchedSubrow::colStart))
-                .forEach(m -> syntax.defineSubrow(m.rowIndex(), m.colStart(), m.colEnd()));
+                .forEach(m -> subrows.get(m.rowIndex()).add(new Subrow(m.colStart(), m.colEnd())));
+        syntax.replaceMatchedStructure(subtables, subrows);
     }
 }
