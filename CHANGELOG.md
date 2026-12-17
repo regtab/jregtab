@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.8] - 2026-12-17
+
+### Fixed
+
+- **Cell-derived provider convenience constructors now default to a single item.** Both
+  convenience constructors of `CellDerivedItemProvider` now use cardinality `1` instead of
+  `UNBOUNDED`. Callers that need every matching item can still request `UNBOUNDED` explicitly.
+
 ## [0.7.7] - 2026-12-16
 
 ### Fixed
