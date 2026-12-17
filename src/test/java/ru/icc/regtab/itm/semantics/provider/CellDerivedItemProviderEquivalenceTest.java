@@ -84,6 +84,27 @@ class CellDerivedItemProviderEquivalenceTest {
         assertEquals(List.of(left, right), provider.provide(a));
     }
 
+    @Test
+    void convenienceConstructorsDefaultToSingleItem() {
+        TableSyntax syntax = new TableSyntax(1, 3);
+        CellDerivedItem anchor = item(syntax, 0, 1, 0, ItemType.VALUE);
+        CellDerivedItem left = item(syntax, 0, 0, 0, ItemType.VALUE);
+        CellDerivedItem right = item(syntax, 0, 2, 0, ItemType.VALUE);
+        Set<CellDerivedItem> items = new LinkedHashSet<>(List.of(anchor, right, left));
+        ItemFilterCondition all = (a, candidate) -> true;
+
+        var rowMajor = new CellDerivedItemProvider(all, TraversalOrder.ROW_MAJOR, items);
+        var defaultOrder = new CellDerivedItemProvider(all, items);
+        var unbounded = new CellDerivedItemProvider(
+                all, TraversalOrder.ROW_MAJOR, items, CellDerivedItemProvider.UNBOUNDED);
+
+        assertEquals(1, rowMajor.cardinality());
+        assertEquals(1, defaultOrder.cardinality());
+        assertEquals(List.of(left), rowMajor.provide(anchor));
+        assertEquals(List.of(left), defaultOrder.provide(anchor));
+        assertEquals(List.of(left, right), unbounded.provide(anchor));
+    }
+
     // --- reference implementation (the pre-optimisation algorithm) ---
 
     private static List<CellDerivedItem> reference(Set<CellDerivedItem> targetSet, CellDerivedItem anchor,

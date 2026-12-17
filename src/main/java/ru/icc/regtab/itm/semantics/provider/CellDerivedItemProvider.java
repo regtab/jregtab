@@ -155,11 +155,11 @@ public final class CellDerivedItemProvider implements ItemProvider {
     }
 
     /**
-     * Convenience: wraps predicate κ, creates linearization, unbounded cardinality (k = ∞).
+     * Convenience: wraps predicate κ, creates linearization, cardinality k = 1.
      */
     public CellDerivedItemProvider(ItemFilterCondition predicate, TraversalOrder traversalOrder,
                                    Set<CellDerivedItem> targetSet) {
-        this(new ItemFilter(predicate), new ItemLinearization(traversalOrder), targetSet, UNBOUNDED,
+        this(new ItemFilter(predicate), new ItemLinearization(traversalOrder), targetSet, 1,
                 CellDerivedProviderKind.UNRESTRICTED);
     }
 
@@ -172,11 +172,11 @@ public final class CellDerivedItemProvider implements ItemProvider {
     }
 
     /**
-     * Convenience: default traversal order (→ ROW_MAJOR), unbounded cardinality (k = ∞).
+     * Convenience: default traversal order (→ ROW_MAJOR), cardinality k = 1.
      */
     public CellDerivedItemProvider(ItemFilterCondition predicate,
                                    Set<CellDerivedItem> targetSet) {
-        this(predicate, DEFAULT_TRAVERSAL_ORDER, targetSet, UNBOUNDED);
+        this(predicate, DEFAULT_TRAVERSAL_ORDER, targetSet, 1);
     }
 
     public ItemFilter filter() { return filter; }

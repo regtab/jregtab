@@ -87,7 +87,7 @@ class SchemaFlexibleTest {
             actions.add(new InterpretationAction(names[i],
                     List.of(new CellDerivedItemProvider(
                             sameNameBelow, TraversalOrder.ROW_MAJOR,
-                            allCdi)),
+                            allCdi, Integer.MAX_VALUE)),
                     new ConcatOperation(RecordKey.positions(0))));
         }
 
@@ -175,7 +175,7 @@ class SchemaFlexibleTest {
             actions.add(new InterpretationAction(names[i],
                     List.of(new CellDerivedItemProvider(
                             sameNameBelow, TraversalOrder.ROW_MAJOR,
-                            allCdi)),
+                            allCdi, Integer.MAX_VALUE)),
                     new ConcatOperation(RecordKey.positions(0))));
         }
 
