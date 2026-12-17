@@ -464,7 +464,7 @@ public final class Rtl {
 
     // ==== context providers (RTL: 'text', @'ATTR'='VALUE') ====
 
-    /** Context literal (RTL {@code 'EUR'}): VALUE under REC/CONCAT/JOIN, ATTRIBUTE otherwise. */
+    /** Context literal (RTL {@code 'EUR'}): VALUE under REC, ATTRIBUTE otherwise; CONCAT/JOIN reject context literals. */
     public static Ctx lit(String text) { return new Ctx(text); }
 
     /** Constant attribute-value pair (RTL {@code @'ATTR'='VALUE'}). */

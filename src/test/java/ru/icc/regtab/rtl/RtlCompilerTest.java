@@ -95,6 +95,20 @@ class RtlCompilerTest {
     }
 
     @Test
+    void contextLiteral_recAllowed_concatJoinRejected() {
+        TablePattern p = compile("[ [VAL : 'fixed'->REC] ]");
+        var action = assertAtom(cell(row(p, 0, 0), 0, 0)).actions().get(0);
+        assertTrue(action.providers().get(0).isContextLiteral());
+        for (String op : List.of("CONCAT", "JOIN")) {
+            var e = assertThrows(IllegalArgumentException.class,
+                    () -> compile("[ [VAL : 'fixed'->" + op + "] ]"));
+            assertTrue(e.getMessage().contains("does not allow context literals"), e.getMessage());
+        }
+        compile("[ [VAL : CL->CONCAT] ]");
+        compile("[ [VAL : CL->JOIN] ]");
+    }
+
+    @Test
     void parse_tblProviderRec_withCardinality() {
         TablePattern p = compile("[ [VAL : (-^AV{1})->REC] ]");
         var a = assertAtom(cell(row(p, 0, 0), 0, 0)).actions().get(0);
