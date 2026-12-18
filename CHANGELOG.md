@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.9] - 2026-12-18
+
+### Fixed
+
+- **Local action specifications are rejected on AUX items.** `AtomicContentSpec` and semantic
+  construction now reject local actions on auxiliary items instead of accepting unsupported
+  operations. Inherited actions on AUX items are still skipped.
+- **String operations handle provider anchors correctly.** `FILL`, `PREFIX`, and `SUFFIX` now
+  support attribute anchors and accept both value- and attribute-associated providers, including
+  context literals. Non-string actions retain their VALUE-anchor restriction, and `AVP` now rejects
+  multiple context attribute providers.
+
 ## [0.7.8] - 2026-12-17
 
 ### Fixed
