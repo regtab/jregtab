@@ -77,6 +77,55 @@ class RtlCompilerTest {
     }
 
     @Test
+    void attributeAnchorAcceptsContextAttributeForStringOps() {
+        assertExtracts("[ [ATTR: 'X'->FILL] [VAL: SR->AVP, ()->REC] ]", "X");
+        assertExtracts("[ [ATTR: 'Pre'->PREFIX(', ')] [VAL: SR->AVP, ()->REC] ]",
+                "Pre, OLD");
+        assertExtracts("[ [ATTR: 'Post'->SUFFIX(', ')] [VAL: SR->AVP, ()->REC] ]",
+                "OLD, Post");
+    }
+
+    @Test
+    void attributeAnchorAcceptsValueProvidersForStringOps() {
+        var all = new ItemFilterConditionSpec.Custom("all", (a, c) -> true);
+        for (ProviderSpec provider : List.of(ProviderSpec.ctxVal("X"), ProviderSpec.val(all))) {
+            TablePattern pattern = TablePattern.of(SubtablePattern.of(RowPattern.of(
+                    CellPattern.of(AtomicContentSpec.attr(ActionSpec.fill("", provider))),
+                    CellPattern.of(AtomicContentSpec.val()),
+                    CellPattern.of(AtomicContentSpec.val(
+                            ActionSpec.avp(ProviderSpec.attr(all)), ActionSpec.rec())))));
+            assertApiExtracts(pattern, "X");
+        }
+    }
+
+    @Test
+    void avpRejectsMultipleContextAttributesButFillAcceptsThem() {
+        var e = assertThrows(IllegalArgumentException.class,
+                () -> compile("[ [VAL: ('A','B')->AVP] ]"));
+        assertTrue(e.getMessage().contains("at most one context attribute provider"), e.getMessage());
+        assertExtracts("[ [ATTR: ('A','B')->FILL(', ')] [VAL: SR->AVP, ()->REC] ]",
+                "A, B");
+    }
+
+    @Test
+    void inheritedStringActionAppliesToAttributeAnchor() {
+        assertExtracts("[ {'X'->FILL [ATTR]} [VAL: ROW->AVP, ()->REC] ]", "X");
+    }
+
+    @Test
+    void nonStringActionsOnAttributeAnchorRemainNoop() {
+        for (String action : List.of("COL->AVP", "COL->REC", "COL->CONCAT", "COL->JOIN")) {
+            TablePattern pattern = compile("[ [ATTR: " + action + "] ]\n[ [VAL: ()->REC] ]");
+            Recordset rs = AtpMatcher.match(pattern, buildTable(new String[][]{{"OLD"}, {"42"}}))
+                    .map(itm -> new TableInterpreter().interpret(itm))
+                    .orElseThrow();
+            assertEquals(List.of("$a_1"), rs.schema().attributes());
+            assertEquals(1, rs.size());
+            assertEquals("42", rs.records().get(0).get("$a_1"));
+        }
+    }
+
+    @Test
     void parse_quantifiers() {
         TablePattern p = compile("[ [SKIP]? [SKIP]+ [SKIP]* [SKIP]{3} ]");
         var row = row(p, 0, 0);
@@ -456,6 +505,24 @@ class RtlCompilerTest {
         assertNotNull(cell.contentSpec(), "Expected non-null contentSpec");
         assertInstanceOf(AtomicContentSpec.class, cell.contentSpec());
         return (AtomicContentSpec) cell.contentSpec();
+    }
+
+    private static void assertExtracts(String rtl, String expectedAttribute) {
+        Recordset rs = AtpMatcher.match(compile(rtl), buildTable(new String[][]{{"OLD", "42"}}))
+                .map(itm -> new TableInterpreter().interpret(itm))
+                .orElseThrow();
+        assertEquals(List.of(expectedAttribute), rs.schema().attributes());
+        assertEquals(1, rs.size());
+        assertEquals("42", rs.records().get(0).get(expectedAttribute));
+    }
+
+    private static void assertApiExtracts(TablePattern pattern, String expectedAttribute) {
+        Recordset rs = AtpMatcher.match(pattern, buildTable(new String[][]{{"OLD", "X", "42"}}))
+                .map(itm -> new TableInterpreter().interpret(itm))
+                .orElseThrow();
+        assertEquals(List.of(expectedAttribute), rs.schema().attributes());
+        assertEquals(1, rs.size());
+        assertEquals("42", rs.records().get(0).get(expectedAttribute));
     }
 
     private static TableSyntax buildTable(String[][] data) {

@@ -184,6 +184,13 @@ public final class TableInterpreter {
 
     private void applyAction(WorkingState ws, InterpretationAction action) {
         Item anchor = action.anchor();
+        boolean stringOperation = action.operation() instanceof FillOperation
+                || action.operation() instanceof PrefixOperation
+                || action.operation() instanceof SuffixOperation;
+        if (!stringOperation) {
+            if (anchor instanceof CellDerivedItem cell && cell.type() != ItemType.VALUE) return;
+            if (anchor instanceof ContextDerivedItem item && item.type() != ItemType.VALUE) return;
+        }
         List<? extends Item> items;
         if (action.providers().size() == 1) {
             items = action.providers().getFirst().provide(anchor);

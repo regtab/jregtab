@@ -195,7 +195,7 @@ public final class CellDerivedItemProvider implements ItemProvider {
         if (!isAnchorCompatible(anch)) {
             if (lenient) return List.of();
             throw new IllegalArgumentException(
-                    "Υ_tbl^val and Υ_tbl^attr require a value-associated anchor, got: " + anch.type());
+                    "Υ_tbl providers require a value- or attribute-associated anchor, got: " + anch.type());
         }
         List<CellDerivedItem> result = new ArrayList<>();
         if (cardinality == 0) return result;
@@ -236,7 +236,7 @@ public final class CellDerivedItemProvider implements ItemProvider {
     private boolean isAnchorCompatible(CellDerivedItem anchor) {
         if (cellKind == CellDerivedProviderKind.UNRESTRICTED) return true;
         return switch (cellKind) {
-            case VAL, ATTR -> anchor.type() == ItemType.VALUE;
+            case VAL, ATTR -> anchor.type() == ItemType.VALUE || anchor.type() == ItemType.ATTRIBUTE;
             case AUX       -> anchor.type() == ItemType.VALUE || anchor.type() == ItemType.ATTRIBUTE;
             default        -> true;
         };

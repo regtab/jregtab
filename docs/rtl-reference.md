@@ -589,7 +589,9 @@ A quoted string literal supplies a fixed string as an attribute or value:
 ('AIRLINE')->AVP
 ```
 
-The item type is inferred from the action: `->AVP` → ATTR, `->REC` → VAL. For `CONCAT` and `JOIN`, context literals are rejected; these operations accept only [cell-derived VAL providers](#cell-derived-provider-tblprovspec).
+The item type is inferred from the action: `AVP` and `FILL`/`PREFIX`/`SUFFIX` → ATTR, `REC` → VAL. For `CONCAT` and `JOIN`, context literals are rejected; these operations accept only [cell-derived VAL providers](#cell-derived-provider-tblprovspec).
+
+For string modifications, value- and attribute-associated providers accept both VALUE and ATTRIBUTE anchors. `AVP` retains its VALUE-anchor restriction and requires exactly one supplied attribute.
 
 ---
 

@@ -111,7 +111,7 @@ class CellDerivedItemProviderEquivalenceTest {
                                                    ItemFilterCondition kappa, TraversalOrder tau, int k,
                                                    CellDerivedProviderKind kind, boolean excludeAnchor) {
         boolean anchorOk = switch (kind) {
-            case VAL, ATTR -> anchor.type() == ItemType.VALUE;
+            case VAL, ATTR -> anchor.type() == ItemType.VALUE || anchor.type() == ItemType.ATTRIBUTE;
             case AUX -> anchor.type() != ItemType.AUXILIARY;
             default -> true;
         };

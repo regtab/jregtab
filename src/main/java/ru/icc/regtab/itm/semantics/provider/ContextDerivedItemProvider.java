@@ -57,8 +57,9 @@ public final class ContextDerivedItemProvider implements ItemProvider {
                 if (!items.stream().allMatch(i -> i.type() == ItemType.VALUE)) {
                     throw new IllegalStateException("Υ_ctx^val requires context value items only");
                 }
-                if (!(anchor instanceof CellDerivedItem a) || a.type() != ItemType.VALUE) {
-                    throw new IllegalArgumentException("Υ_ctx^val requires a table value anchor");
+                if (!(anchor instanceof CellDerivedItem a)
+                        || (a.type() != ItemType.VALUE && a.type() != ItemType.ATTRIBUTE)) {
+                    throw new IllegalArgumentException("Υ_ctx^val requires a table value or table attribute anchor");
                 }
             }
             case ATTR -> {
@@ -67,7 +68,7 @@ public final class ContextDerivedItemProvider implements ItemProvider {
                 }
                 if (!isAttrAnchorAllowed(anchor)) {
                     throw new IllegalArgumentException(
-                            "Υ_ctx^attr requires anchor ∈ I_tbl^val ∪ I_ctx^val, got: " + anchor);
+                            "Υ_ctx^attr requires anchor ∈ I_tbl^val ∪ I_tbl^attr ∪ I_ctx^val, got: " + anchor);
                 }
             }
             case AUX -> {
@@ -86,7 +87,8 @@ public final class ContextDerivedItemProvider implements ItemProvider {
     }
 
     private static boolean isAttrAnchorAllowed(Item anchor) {
-        if (anchor instanceof CellDerivedItem c && c.type() == ItemType.VALUE) {
+        if (anchor instanceof CellDerivedItem c
+                && (c.type() == ItemType.VALUE || c.type() == ItemType.ATTRIBUTE)) {
             return true;
         }
         return anchor instanceof ContextDerivedItem c && c.type() == ItemType.VALUE;

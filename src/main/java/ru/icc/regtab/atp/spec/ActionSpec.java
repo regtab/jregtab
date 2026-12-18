@@ -83,6 +83,13 @@ public record ActionSpec(
                             "AVP action requires an ATTR provider, got " + kind);
             }
         }
+        if (operationType == OperationType.AVP) {
+            long contextAttributes = providers.stream().filter(ProviderSpec::isContextLiteral).count();
+            if (contextAttributes > 1) {
+                throw new IllegalArgumentException(
+                        "AVP action allows at most one context attribute provider, got: " + contextAttributes);
+            }
+        }
     }
 
     /** Returns a copy with {@code inherited=true}; returns {@code this} if already inherited. */
