@@ -105,6 +105,10 @@ public final class SemanticConstructor {
         ctx.index.items().add(item);
 
         for (ActionSpec as : atomicSpec.actions()) {
+            if (type == ItemType.AUXILIARY) {
+                if (as.inherited()) continue;
+                throw new IllegalArgumentException("AUX does not allow local action specifications");
+            }
             actions.add(ctx.instantiateAction(item, as));
         }
     }

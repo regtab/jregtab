@@ -70,6 +70,15 @@ class AtpSpecTest {
     }
 
     @Test
+    void auxRejectsLocalActionSpecifications() {
+        var e = assertThrows(IllegalArgumentException.class,
+                () -> new AtomicContentSpec(ItemDerivationDirective.AUX, null,
+                        List.of(), List.of(ActionSpec.rec())));
+        assertTrue(e.getMessage().contains("AUX does not allow local action specifications"),
+                e.getMessage());
+    }
+
+    @Test
     void delimitedContentSpecRejectsEmptyDelimiter() {
         assertThrows(IllegalArgumentException.class,
                 () -> new DelimitedContentSpec("", AtomicContentSpec.val()));

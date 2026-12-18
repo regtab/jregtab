@@ -258,6 +258,8 @@ itemDerivDir [tags] [= strExtr] [: actSpecs]
 | `AUX` | Auxiliary item |
 | `SKIP` or `_` | No item derived (cell is consumed but ignored) |
 
+`AUX` does not admit local action specifications; inherited actions on an `AUX` item are skipped as incompatible.
+
 A plain `VAL` with a single action is the most common atom:
 
 ```rtl

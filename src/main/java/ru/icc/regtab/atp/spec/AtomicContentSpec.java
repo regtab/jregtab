@@ -8,7 +8,8 @@ import java.util.Objects;
  * S_atom = (idd, ξ, ⟨S_act¹, …, S_actᵐ⟩).
  * <p>
  * Describes how a single item is derived from the input text of the matched cell.
- * The derived item ι_anch serves as the anchor for all action specifications S_act.
+ * The derived item ι_anch serves as the anchor for first-form action specifications.
+ * AUX rejects local action specifications; inherited actions on AUX are skipped.
  *
  * @param idd       item derivation directive idd (VAL, ATTR, AUX, SKIP)
  * @param extractor optional string extractor ξ (null = identity, i.e. raw input text used directly)
@@ -25,6 +26,13 @@ public record AtomicContentSpec(
         Objects.requireNonNull(idd, "idd");
         tags = List.copyOf(Objects.requireNonNull(tags, "tags"));
         actions = List.copyOf(Objects.requireNonNull(actions, "actions"));
+        if (idd == ItemDerivationDirective.AUX) {
+            for (ActionSpec action : actions) {
+                if (!action.inherited()) {
+                    throw new IllegalArgumentException("AUX does not allow local action specifications");
+                }
+            }
+        }
     }
 
     /** Convenience: VAL with no extractor and no actions. */

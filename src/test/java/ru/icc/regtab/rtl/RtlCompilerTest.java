@@ -57,6 +57,26 @@ class RtlCompilerTest {
     }
 
     @Test
+    void auxLocalActionsRejected() {
+        for (String action : List.of("()->REC", "ST->FILL")) {
+            var e = assertThrows(IllegalArgumentException.class,
+                    () -> compile("[ [AUX: " + action + "] ]"));
+            assertTrue(e.getMessage().contains("AUX does not allow local action specifications"),
+                    e.getMessage());
+        }
+    }
+
+    @Test
+    void auxInheritedActionsAreSkipped() {
+        TablePattern p = compile("[ 'X'->AVP [AUX] ]");
+        Optional<InterpretableTable> result = AtpMatcher.match(p,
+                buildTable(new String[][]{{"aux"}}));
+        assertTrue(result.isPresent());
+        assertTrue(result.get().semantics().actions().isEmpty());
+        assertEquals(0, new TableInterpreter().interpret(result.get()).size());
+    }
+
+    @Test
     void parse_quantifiers() {
         TablePattern p = compile("[ [SKIP]? [SKIP]+ [SKIP]* [SKIP]{3} ]");
         var row = row(p, 0, 0);
