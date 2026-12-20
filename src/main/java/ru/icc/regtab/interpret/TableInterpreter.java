@@ -255,18 +255,70 @@ public final class TableInterpreter {
             throw new IllegalStateException("Working state is not recordset-consistent");
         }
 
-        Schema schema = constructSchema(ws, sem);
-        List<Record> records = generateRecords(ws, schema);
+        Map<CellDerivedItem, List<List<Item>>> allRec = ws.allRec();
+        List<CellDerivedItem> anchors = new ArrayList<>(allRec.keySet());
+        ExtractionPlan plan = constructExtractionPlan(ws, sem, anchors, allRec);
+        List<Record> records = generateRecords(ws, anchors, allRec, plan);
 
-        return new Recordset(schema, records);
+        return new Recordset(plan.schema(), records);
     }
 
-    private Schema constructSchema(WorkingState ws, TableSemantics sem) {
-        Map<CellDerivedItem, List<List<Item>>> allRec = ws.allRec();      // live anchors only
-        List<CellDerivedItem> anchors = new ArrayList<>(allRec.keySet());
+    private record ExtractionPlan(
+            Schema schema,
+            Map<String, Integer> schemaAttributes,
+            Map<Integer, Integer> anonymousPositions,
+            List<Integer> anchors) {
 
+        int occurrenceIndex(WorkingState ws, int anchor, int position, Item item) {
+            if (position == 0) return anchors.get(anchor);
+            String attribute = ws.assoc(item);
+            return attribute != null ? schemaAttributes.get(attribute) : anonymousPositions.get(position);
+        }
+    }
+
+    @FunctionalInterface
+    private interface SchemaOccurrenceVisitor {
+        void visit(int anchor, int record, int position);
+    }
+
+    private void visitSchemaOccurrences(
+            List<CellDerivedItem> anchors,
+            Map<CellDerivedItem, List<List<Item>>> allRec,
+            SchemaOccurrenceVisitor visitor) {
+        switch (strategy) {
+            case RECORD_FIRST -> {
+                for (int a = 0; a < anchors.size(); a++) {
+                    List<List<Item>> records = allRec.get(anchors.get(a));
+                    for (int r = 0; r < records.size(); r++) {
+                        List<Item> sequence = records.get(r);
+                        for (int i = 1; i < sequence.size(); i++) visitor.visit(a, r, i);
+                    }
+                }
+            }
+            case POSITION_FIRST -> {
+                int maxLen = 0;
+                for (CellDerivedItem anchor : anchors) {
+                    for (List<Item> sequence : allRec.get(anchor)) maxLen = Math.max(maxLen, sequence.size());
+                }
+                for (int i = 1; i < maxLen; i++) {
+                    for (int a = 0; a < anchors.size(); a++) {
+                        List<List<Item>> records = allRec.get(anchors.get(a));
+                        for (int r = 0; r < records.size(); r++) {
+                            if (i < records.get(r).size()) visitor.visit(a, r, i);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private ExtractionPlan constructExtractionPlan(
+            WorkingState ws,
+            TableSemantics sem,
+            List<CellDerivedItem> anchors,
+            Map<CellDerivedItem, List<List<Item>>> allRec) {
         List<String> schemaAttrs = new ArrayList<>();
-        Map<Integer, String> anonMap = new HashMap<>();
+        Map<Integer, Integer> anonymousPositions = new HashMap<>();
         Set<String> attributeDomain = new HashSet<>(ws.allAttr().values());
         for (CellDerivedItem item : sem.cellDerivedItems()) {
             if (item.type() == ItemType.ATTRIBUTE) attributeDomain.add(item.str());
@@ -278,69 +330,43 @@ public final class TableInterpreter {
             attributeDomain.add(avp.attribute());
         }
 
-        String a1 = null;
+        String namedAnchorAttribute = null;
+        boolean hasAnonymousAnchors = false;
         for (CellDerivedItem anchor : anchors) {
-            String a = ws.assoc(anchor);
-            if (a != null) { a1 = a; break; }
+            String attribute = ws.assoc(anchor);
+            if (attribute == null) hasAnonymousAnchors = true;
+            else if (namedAnchorAttribute == null) namedAnchorAttribute = attribute;
         }
-        if (a1 == null) {
-            a1 = freshAnonymousAttribute(1, attributeDomain);
-            for (CellDerivedItem anchor : anchors) {
-                String v = ws.val(anchor);
-                if (v != null) {
-                    ws.setAvp(anchor, a1, v);
-                }
-            }
-        }
+
+        String a1 = namedAnchorAttribute != null ? namedAnchorAttribute : freshAnonymousAttribute(1, attributeDomain);
         schemaAttrs.add(a1);
-
-        List<CellDerivedItem> anonymousAnchors = new ArrayList<>();
+        int anonymousAnchorIndex = 0;
+        if (namedAnchorAttribute != null && hasAnonymousAnchors) {
+            schemaAttrs.add(freshAnonymousAttribute(1, attributeDomain));
+            anonymousAnchorIndex = 1;
+        }
+        List<Integer> anchorIndices = new ArrayList<>(anchors.size());
         for (CellDerivedItem anchor : anchors) {
-            if (ws.assoc(anchor) == null) anonymousAnchors.add(anchor);
-        }
-        if (!anonymousAnchors.isEmpty()) {
-            String anonymousAnchorAttribute = freshAnonymousAttribute(1, attributeDomain);
-            schemaAttrs.add(anonymousAnchorAttribute);
-            for (CellDerivedItem anchor : anonymousAnchors) {
-                String v = ws.val(anchor);
-                if (v != null) {
-                    ws.setAvp(anchor, anonymousAnchorAttribute, v);
-                }
-            }
+            anchorIndices.add(namedAnchorAttribute != null && ws.assoc(anchor) == null ? anonymousAnchorIndex : 0);
         }
 
-        List<int[]> triples = strategy.buildVisitOrder(anchors, allRec);
         Set<String> inSchema = new LinkedHashSet<>(schemaAttrs);
-
-        for (int[] triple : triples) {
-            CellDerivedItem anchor = anchors.get(triple[0]);
-            List<List<Item>> records = allRec.get(anchor);
-            if (triple[1] >= records.size()) continue;
-            List<Item> sequence = records.get(triple[1]);
-            int posIdx = triple[2];
-            if (posIdx >= sequence.size()) continue;
-            Item item = sequence.get(posIdx);
-
-            String a = ws.assoc(item);
-            if (a != null) {
-                if (inSchema.add(a)) {
-                    schemaAttrs.add(a);
-                }
-            } else {
-                if (!anonMap.containsKey(posIdx)) {
-                    String anonAttr = freshAnonymousAttribute(posIdx + 1, attributeDomain);
-                    anonMap.put(posIdx, anonAttr);
-                    schemaAttrs.add(anonAttr);
-                    inSchema.add(anonAttr);
-                }
-                String v = ws.val(item);
-                if (v != null) {
-                    ws.setAvp(item, anonMap.get(posIdx), v);
-                }
+        visitSchemaOccurrences(anchors, allRec, (anchor, record, position) -> {
+            Item item = allRec.get(anchors.get(anchor)).get(record).get(position);
+            String attribute = ws.assoc(item);
+            if (attribute != null) {
+                if (inSchema.add(attribute)) schemaAttrs.add(attribute);
+            } else if (!anonymousPositions.containsKey(position)) {
+                String anonymous = freshAnonymousAttribute(position + 1, attributeDomain);
+                anonymousPositions.put(position, schemaAttrs.size());
+                schemaAttrs.add(anonymous);
+                inSchema.add(anonymous);
             }
-        }
+        });
 
-        return new Schema(schemaAttrs);
+        Map<String, Integer> schemaAttributes = new HashMap<>();
+        for (int i = 0; i < schemaAttrs.size(); i++) schemaAttributes.put(schemaAttrs.get(i), i);
+        return new ExtractionPlan(new Schema(schemaAttrs), schemaAttributes, anonymousPositions, anchorIndices);
     }
 
     private String freshAnonymousAttribute(int index, Set<String> attributeDomain) {
@@ -354,23 +380,24 @@ public final class TableInterpreter {
         return anonymousAttributeTemplate.replace("%i", Integer.toString(index));
     }
 
-    private List<Record> generateRecords(WorkingState ws, Schema schema) {
+    private List<Record> generateRecords(
+            WorkingState ws,
+            List<CellDerivedItem> anchors,
+            Map<CellDerivedItem, List<List<Item>>> allRec,
+            ExtractionPlan plan) {
         List<Record> records = new ArrayList<>();
-
-        List<String> attrs = schema.attributes();
-        for (var entry : ws.allRec().entrySet()) {                       // live anchors only
-            for (List<Item> sequence : entry.getValue()) {
+        List<String> attrs = plan.schema().attributes();
+        for (int a = 0; a < anchors.size(); a++) {
+            for (List<Item> sequence : allRec.get(anchors.get(a))) {
                 String[] values = new String[attrs.size()];
                 for (int i = 0; i < values.length; i++) {
                     values[i] = missingValueHandler.handle(attrs.get(i));
                 }
-                for (Item item : sequence) {
-                    String a = ws.assoc(item);
-                    if (a == null) continue;
-                    int i = schema.indexOf(a);
-                    if (i >= 0) values[i] = ws.val(item);
+                for (int position = 0; position < sequence.size(); position++) {
+                    Item item = sequence.get(position);
+                    values[plan.occurrenceIndex(ws, a, position, item)] = ws.val(item);
                 }
-                records.add(new Record(schema, values));
+                records.add(new Record(plan.schema(), values));
             }
         }
         return records;
