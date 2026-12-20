@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.10] - 2026-12-20
+
+### Fixed
+
+- **Record extraction preserves attributes by occurrence.** Schema construction and record
+  generation now use the same occurrence-based mapping, so anonymous values and mixed
+  named/anonymous items are placed in their intended columns.
+- **RTL serialization preserves subrow boundaries.** ATP-to-RTL round trips retain explicit
+  subrows and compact canonical forms without changing the represented pattern.
+
 ## [0.7.9] - 2026-12-18
 
 ### Fixed
