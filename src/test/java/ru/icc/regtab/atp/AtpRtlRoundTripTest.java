@@ -1,9 +1,11 @@
 package ru.icc.regtab.atp;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import ru.icc.regtab.atp.spec.TablePattern;
 import ru.icc.regtab.rtl.AtpToRtlSerializer;
+import ru.icc.regtab.rtl.Bindings;
 import ru.icc.regtab.rtl.RtlCompiler;
 import ru.icc.regtab.rtl.RtlTaskBase;
 import ru.icc.regtab.rtl.RtlTask001Test;
@@ -60,6 +62,7 @@ import ru.icc.regtab.rtl.RtlTask050Test;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * Cross-consistency and round-trip tests binding ATP and RTL task definitions.
@@ -163,5 +166,42 @@ class AtpRtlRoundTripTest {
 
     static Stream<TaskCase> taskCases() {
         return taskPairs().map(tp -> new TaskCase(tp.name(), tp.atp()));
+    }
+
+    @Test
+    void explicitSubrowsSurviveRoundTripWithNamedBinding() {
+        Bindings bindings = Bindings.of().cell("probe", cell -> true);
+        TablePattern original = RtlCompiler.compile("""
+                { [ { [EXT('probe') ? VAL] } { [VAL] } ] }
+                { [ { [EXT('probe') ? VAL] } { [VAL] } ] }
+                """, bindings);
+
+        String serialized = AtpToRtlSerializer.serialize(original);
+        TablePattern reparsed = RtlCompiler.compile(serialized, bindings);
+
+        assertEquals(original, reparsed, serialized);
+    }
+
+    @Test
+    void implicitAndExplicitSubrowsKeepTheirStructure() {
+        TablePattern original = RtlCompiler.compile("""
+                [ [VAL] [VAL] ]
+                [ { [VAL] } { [VAL] } ]
+                """);
+
+        TablePattern reparsed = RtlCompiler.compile(AtpToRtlSerializer.serialize(original));
+
+        assertEquals(original, reparsed);
+        TablePattern implicit = RtlCompiler.compile("[ [VAL] [VAL] ]");
+        assertFalse(AtpToRtlSerializer.serialize(implicit).contains("{ "));
+    }
+
+    @Test
+    void conditionedQuantifiedSubrowRoundTrip() {
+        TablePattern original = RtlCompiler.compile("[ { !BLANK ? [VAL] }+ ]");
+
+        TablePattern reparsed = RtlCompiler.compile(AtpToRtlSerializer.serialize(original));
+
+        assertEquals(original, reparsed);
     }
 }

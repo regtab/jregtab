@@ -91,15 +91,18 @@ public final class AtpToRtlSerializer {
     private static String serializeRow(RowPattern rp) {
         StringBuilder sb = new StringBuilder("[ ");
         if (rp.condition() != null) sb.append(serializeCellMatchConstr(rp.condition())).append("? ");
-        rp.subrowPatterns().forEach(sr -> sb.append(serializeSubrow(sr)).append(" "));
+        boolean allowImplicit = rp.subrowPatterns().size() == 1;
+        for (SubrowPattern sr : rp.subrowPatterns()) {
+            sb.append(serializeSubrow(sr, allowImplicit)).append(" ");
+        }
         sb.append("]").append(serializeQuantifier(rp.quantifier()));
         return sb.toString();
     }
 
     // -------- subrow --------
 
-    private static String serializeSubrow(SubrowPattern sr) {
-        if (sr.condition() == null && sr.quantifier().kind() == Quantifier.Kind.ONE) {
+    private static String serializeSubrow(SubrowPattern sr, boolean allowImplicit) {
+        if (allowImplicit && sr.condition() == null && sr.quantifier().kind() == Quantifier.Kind.ONE) {
             return sr.cellPatterns().stream()
                     .map(AtpToRtlSerializer::serializeCell)
                     .collect(Collectors.joining(" "));
