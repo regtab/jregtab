@@ -204,4 +204,14 @@ class AtpRtlRoundTripTest {
 
         assertEquals(original, reparsed);
     }
+
+    @Test
+    void defaultSubrowRunUsesCompactBoundaries() {
+        TablePattern original = RtlCompiler.compile("[ { [VAL] } { [VAL] } { [VAL] } ]");
+
+        String serialized = AtpToRtlSerializer.serialize(original);
+
+        assertEquals("[ [ VAL ] { [ VAL ] } [ VAL ] ]", serialized);
+        assertEquals(original, RtlCompiler.compile(serialized));
+    }
 }

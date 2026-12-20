@@ -91,9 +91,12 @@ public final class AtpToRtlSerializer {
     private static String serializeRow(RowPattern rp) {
         StringBuilder sb = new StringBuilder("[ ");
         if (rp.condition() != null) sb.append(serializeCellMatchConstr(rp.condition())).append("? ");
-        boolean allowImplicit = rp.subrowPatterns().size() == 1;
+        boolean allowImplicit = true;
         for (SubrowPattern sr : rp.subrowPatterns()) {
-            sb.append(serializeSubrow(sr, allowImplicit)).append(" ");
+            boolean implicit = allowImplicit && sr.condition() == null
+                    && sr.quantifier().kind() == Quantifier.Kind.ONE;
+            sb.append(serializeSubrow(sr, implicit)).append(" ");
+            allowImplicit = !implicit;
         }
         sb.append("]").append(serializeQuantifier(rp.quantifier()));
         return sb.toString();
@@ -101,8 +104,8 @@ public final class AtpToRtlSerializer {
 
     // -------- subrow --------
 
-    private static String serializeSubrow(SubrowPattern sr, boolean allowImplicit) {
-        if (allowImplicit && sr.condition() == null && sr.quantifier().kind() == Quantifier.Kind.ONE) {
+    private static String serializeSubrow(SubrowPattern sr, boolean implicit) {
+        if (implicit) {
             return sr.cellPatterns().stream()
                     .map(AtpToRtlSerializer::serializeCell)
                     .collect(Collectors.joining(" "));
